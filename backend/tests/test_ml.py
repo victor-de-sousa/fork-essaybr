@@ -108,3 +108,19 @@ def test_backup_manager_is_atomic_sequential_and_retains_two(tmp_path):
     assert [path.name for path in manager.valid_backups()] == ['backup-train-03']
     manager.save(lambda directory: (directory/'state.txt').write_text('5'))
     assert [path.name for path in manager.valid_backups()] == ['backup-train-03', 'backup-train-06']
+
+
+def test_scheduler_factory_supports_isolated_warmup_and_scheduler_ablation():
+    import torch
+    from app.ml.train import build_scheduler
+    model = torch.nn.Linear(1,1)
+    linear_optimizer = torch.optim.SGD(model.parameters(),lr=1.)
+    constant_optimizer = torch.optim.SGD(model.parameters(),lr=1.)
+    linear = build_scheduler(linear_optimizer,'linear',100,0)
+    constant = build_scheduler(constant_optimizer,'constant',100,0)
+    linear_optimizer.step()
+    constant_optimizer.step()
+    linear.step()
+    constant.step()
+    assert linear_optimizer.param_groups[0]['lr'] < 1.
+    assert constant_optimizer.param_groups[0]['lr'] == 1.

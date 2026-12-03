@@ -10,7 +10,8 @@ import shutil
 import time
 import numpy as np
 import torch
-from transformers import AutoModel,AutoTokenizer,get_linear_schedule_with_warmup
+from transformers import (AutoModel,AutoTokenizer,get_linear_schedule_with_warmup,
+                          get_constant_schedule_with_warmup)
 from .dataset import file_hash,load_records,write_json,verify_prepared
 from .baseline import selection_key
 from .metrics import score_metrics
@@ -26,19 +27,29 @@ def set_seed(seed):
     torch.backends.cudnn.benchmark=False
 
 
+def build_scheduler(optimizer, scheduler_type, total_steps, warmup_steps):
+    if scheduler_type == 'linear':
+        return get_linear_schedule_with_warmup(optimizer,warmup_steps,total_steps)
+    if scheduler_type == 'constant':
+        return get_constant_schedule_with_warmup(optimizer,warmup_steps)
+    raise ValueError(f'Unsupported scheduler type: {scheduler_type}')
+
+
 def train_transformer(data_dir,base_model,output,objective='ordinal',epochs=8,batch_size=2,
                       learning_rate=2e-5,weight_decay=.01,patience=2,seed=42,max_length=512,
                       overlap=64,device='auto',resume=False,chunk_batch_size=8,
                       max_train=None,max_development=None,training_mode='full',
                       backup_interval_seconds=1800,max_backups=2,backup_root=None,
                       run_id=None,resume_latest=False,resume_from=None,embedding_cache=None,
-                      cpu_threads=None):
+                      cpu_threads=None,scheduler_type='linear',warmup_ratio=.1):
     if epochs<1 or batch_size<1 or patience<1 or learning_rate<=0:
         raise ValueError('epochs, batch_size, patience and learning_rate must be positive')
     if training_mode not in ('full','frozen'):
         raise ValueError('training_mode must be full or frozen')
     if embedding_cache is not None and training_mode != 'frozen':
         raise ValueError('embedding_cache requires training_mode frozen')
+    if scheduler_type not in ('linear','constant') or not 0 <= warmup_ratio <= 1:
+        raise ValueError('scheduler_type must be linear/constant and warmup_ratio between 0 and 1')
     if cpu_threads is not None:
         if cpu_threads < 1: raise ValueError('cpu_threads must be positive')
         torch.set_num_threads(cpu_threads)
@@ -76,7 +87,8 @@ def train_transformer(data_dir,base_model,output,objective='ordinal',epochs=8,ba
     hp={'objective':objective,'epochs':epochs,'batch_size':batch_size,'learning_rate':learning_rate,
         'weight_decay':weight_decay,'patience':patience,'seed':seed,'max_length':max_length,
         'overlap':overlap,'chunk_batch_size':chunk_batch_size,'training_mode':training_mode,
-        'max_train':max_train,'max_development':max_development}
+        'max_train':max_train,'max_development':max_development,
+        'scheduler_type':scheduler_type,'warmup_ratio':warmup_ratio}
     fingerprint=hashlib.sha256(json.dumps({'data':provenance,'hp':hp,'base_config':encoder.config.to_dict()},sort_keys=True).encode()).hexdigest()[:12]
     version=f'bertimbau-{objective}-{fingerprint}'
     limited=max_train is not None or max_development is not None
@@ -91,7 +103,7 @@ def train_transformer(data_dir,base_model,output,objective='ordinal',epochs=8,ba
     optimizer=torch.optim.AdamW([p for p in model.parameters() if p.requires_grad],
                                 lr=learning_rate,weight_decay=weight_decay)
     total_steps=((len(training)+batch_size-1)//batch_size)*epochs
-    scheduler=get_linear_schedule_with_warmup(optimizer,int(.1*total_steps),total_steps)
+    scheduler=build_scheduler(optimizer,scheduler_type,total_steps,int(warmup_ratio*total_steps))
     history=[];start_epoch=0;next_batch=0;resume_indices=None;global_step=0;best=None;stale=0
     output.mkdir(parents=True,exist_ok=True)
     if backup_interval_seconds <= 0 or max_backups < 1:
@@ -172,8 +184,9 @@ def train_transformer(data_dir,base_model,output,objective='ordinal',epochs=8,ba
         pass  # Completed recovery needs no encoder pass.
     elif embedding_cache is not None:
         from .features import cached_features
-        training_features=cached_features(model,tokenizer,training,max_length,overlap,embedding_cache,batch_size)
-        development_features=cached_features(model,tokenizer,development,max_length,overlap,embedding_cache,batch_size)
+        feature_root=Path(embedding_cache)
+        training_features=cached_features(model,tokenizer,training,max_length,overlap,feature_root/'training',batch_size)
+        development_features=cached_features(model,tokenizer,development,max_length,overlap,feature_root/'development',batch_size)
     else:
         cached_training=encode_cached(tokenizer,training,max_length,overlap,cache_dir)
     preprocessing_seconds=time.monotonic()-preprocessing_started
@@ -298,6 +311,8 @@ def main():
     p.add_argument('--embedding-cache',type=Path,default=None,
                    help='Persistent FP32 encoder features (frozen only); shared across new experiments')
     p.add_argument('--cpu-threads',type=int,default=None)
+    p.add_argument('--scheduler-type',choices=['linear','constant'],default='linear')
+    p.add_argument('--warmup-ratio',type=float,default=.1)
     args=vars(p.parse_args());args['data_dir']=args.pop('data')
     print(json.dumps(train_transformer(**args),indent=2))
 

@@ -81,6 +81,17 @@ def test_cache_invalidates_encoder_text_tokenizer_but_not_head_or_labels(tiny, t
     assert len(list(cache.glob('*.pt'))) == 4
 
 
+def test_feature_identity_ignores_local_encoder_path(tiny):
+    from app.ml.features import feature_identity
+    _, tokenizer, model = tiny
+    records = [{'id':'one','text':'a b c'}]
+    model.encoder.config._name_or_path = '/first/local/copy'
+    first = feature_identity(model, tokenizer, records, 8, 2)
+    model.encoder.config._name_or_path = '/second/local/copy'
+    second = feature_identity(model, tokenizer, records, 8, 2)
+    assert first == second
+
+
 def test_feature_cache_rejects_left_padding_and_non_fp32(tiny,tmp_path):
     from app.ml.features import cached_features
     _,tokenizer,model=tiny

@@ -27,13 +27,17 @@ def encoder_digest(encoder):
 
 def feature_identity(model, tokenizer, records, max_length, overlap):
     backend = getattr(tokenizer, 'backend_tokenizer', None)
+    tokenizer_options = dict(tokenizer.init_kwargs)
+    tokenizer_options.pop('name_or_path', None)
+    encoder_config = model.encoder.config.to_dict()
+    encoder_config.pop('_name_or_path', None)
     return {
         'schema': 1, 'pooling': POOLING_VERSION,
         'encoder_sha256': encoder_digest(model.encoder),
-        'encoder_config': model.encoder.config.to_dict(),
+        'encoder_config': encoder_config,
         'tokenizer': backend.to_str() if backend is not None else tokenizer.get_vocab(),
         'special_tokens': tokenizer.special_tokens_map,
-        'tokenizer_options': tokenizer.init_kwargs,
+        'tokenizer_options': tokenizer_options,
         'padding_side': tokenizer.padding_side,
         'records': [(r['id'], r['text']) for r in records],
         'max_length': max_length, 'overlap': overlap,
