@@ -1,0 +1,7 @@
+{
+  "name": "essaybr-frontend-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix frontend run dev"
+  }
+}
