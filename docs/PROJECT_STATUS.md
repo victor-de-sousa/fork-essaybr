@@ -2,8 +2,11 @@
 
 ## Estado atual
 
-- Backend FastAPI, persistência SQLite, upload de imagens, histórico e edição de
+- Backend Django REST Framework, persistência SQLite, upload de imagens, histórico e edição de
   transcrição estão implementados.
+- A migração HTTP preserva as 17 rotas `/api`, schemas Pydantic, serviços e
+  tabelas SQLAlchemy existentes. O backend local é iniciado pela aplicação
+  ASGI `app.asgi:application` na porta 8000; detalhes em `backend/requirements-api.txt`.
 - OCR, predição supervisionada e correção fundamentada possuem contratos
   explícitos e bloqueiam resultados quando os modelos ou a cartilha aprovada
   não estão disponíveis.

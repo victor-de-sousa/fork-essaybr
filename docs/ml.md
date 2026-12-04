@@ -85,6 +85,15 @@ Esse acordo moderado e o corpus relativamente pequeno limitam o uso pedagógico.
 
 [Predictor](../backend/app/ml/predict.py) recebe o diretório do artefato. `predict(text)` retorna `scores` com `c1` a `c5` e `model_info` contendo versão, tipo e estado treinado. `status()` informa ausência/incompletude; `ModelUnavailableError` impede substituir ausência por notas fixas. A camada normativa e as justificativas usam a cartilha revisada, separadamente do preditor supervisionado.
 
+O backend HTTP usa Django REST Framework e não participa do treinamento. Para
+instalar somente o servidor, use `backend/requirements-api.txt`; para habilitar
+OCR e inferência supervisionada, instale também `backend/requirements-ml.txt`.
+Inicie localmente com:
+
+```bash
+PYTHONPATH=backend .venv/bin/python -P -m uvicorn app.asgi:application --host 127.0.0.1 --port 8000
+```
+
 ## Treinamento otimizado e backups
 
 O treinamento Transformer em [train.py](../backend/app/ml/train.py) possui dois

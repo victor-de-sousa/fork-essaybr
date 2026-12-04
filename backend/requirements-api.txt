@@ -1,0 +1,5 @@
+-r requirements.txt
+Django>=5.1,<6
+djangorestframework>=3.15,<4
+django-cors-headers>=4.6,<5
+uvicorn>=0.30,<1
